@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -345,9 +346,20 @@ export default function DriverHomeScreen() {
           <>
             <Text style={ui.h2}>Bạn đang ngoại tuyến</Text>
             <Text style={ui.muted}>
-              {profile?.full_name ? `Chào ${profile.full_name}. ` : ''}Bật trực tuyến để nhận cuốc {vehicle.name} gần bạn.
+              {profile?.full_name ? `Chào ${profile.full_name}. ` : ''}
+              {profile && (!profile.license_number || !profile.vehicle_plate)
+                ? 'Hãy cập nhật số GPLX và biển số xe trong mục Tài khoản để bắt đầu nhận chuyến.'
+                : `Bật trực tuyến để nhận cuốc ${vehicle.name} gần bạn.`}
             </Text>
-            <Button title="Bắt đầu nhận chuyến" variant="driver" loading={busy} onPress={() => handleToggleOnline(true)} />
+            {profile && (!profile.license_number || !profile.vehicle_plate) ? (
+              <Button
+                title="Cập nhật hồ sơ tài xế"
+                variant="driver"
+                onPress={() => router.push('/driver/account')}
+              />
+            ) : (
+              <Button title="Bắt đầu nhận chuyến" variant="driver" loading={busy} onPress={() => handleToggleOnline(true)} />
+            )}
           </>
         )}
 

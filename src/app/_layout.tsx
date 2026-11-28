@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 import { RoleProvider, useRole } from '@/lib/role';
 import { SocketProvider } from '@/lib/socket';
 import { NotificationBanner } from '@/components/notification-banner';
+import { LoadingScreen } from '@/components/loading-screen';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -45,7 +46,7 @@ function RootStack() {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);
 
-  if (!ready) return null;
+  if (!ready) return <LoadingScreen />;
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

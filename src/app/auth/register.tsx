@@ -18,14 +18,6 @@ import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useRole, type Role } from '@/lib/role';
 
-type VehicleOption = 'bike' | 'car4' | 'car7';
-
-const VEHICLE_OPTIONS: { id: VehicleOption; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: 'bike', label: 'GoBike (Xe máy)', icon: 'bicycle' },
-  { id: 'car4', label: 'GoCar 4 chỗ', icon: 'car-outline' },
-  { id: 'car7', label: 'GoCar 7 chỗ', icon: 'car-sport-outline' },
-];
-
 export default function RegisterScreen() {
   const params = useLocalSearchParams<{ role?: string }>();
   const { role: contextRole, setRole } = useRole();
@@ -42,14 +34,6 @@ export default function RegisterScreen() {
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-
-  // Customer field
-
-  // Driver fields
-  const [licenseNumber, setLicenseNumber] = useState('');
-  const [vehiclePlate, setVehiclePlate] = useState('');
-  const [vehicleType, setVehicleType] = useState<VehicleOption>('bike');
-  const [vehicleName, setVehicleName] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,17 +75,6 @@ export default function RegisterScreen() {
       return;
     }
 
-    if (isDriver) {
-      if (!licenseNumber.trim()) {
-        setError('Vui lòng nhập số bằng lái (GPLX).');
-        return;
-      }
-      if (!vehiclePlate.trim()) {
-        setError('Vui lòng nhập biển số xe.');
-        return;
-      }
-    }
-
     setError(null);
     setLoading(true);
 
@@ -110,10 +83,6 @@ export default function RegisterScreen() {
         await registerDriver({
           phone: phone.trim(),
           full_name: fullName.trim(),
-          license_number: licenseNumber.trim(),
-          vehicle_plate: vehiclePlate.trim(),
-          vehicle_type: vehicleType,
-          vehicle_name: vehicleName.trim() || undefined,
           password,
           password_confirm: passwordConfirm,
           otp,
@@ -282,114 +251,6 @@ export default function RegisterScreen() {
                 />
               </View>
             </View>
-
-            {/* Driver only: Vehicle & License info */}
-            {isDriver && (
-              <>
-                {/* Vehicle Type Choice */}
-                <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Loại phương tiện *</Text>
-                  <View style={styles.vehicleTypeRow}>
-                    {VEHICLE_OPTIONS.map((opt) => {
-                      const selected = vehicleType === opt.id;
-                      return (
-                        <Pressable
-                          key={opt.id}
-                          onPress={() => setVehicleType(opt.id)}
-                          style={[
-                            styles.vehicleTypeCard,
-                            selected && {
-                              borderColor: Colors.driver,
-                              backgroundColor: Colors.driverSoft,
-                            },
-                          ]}>
-                          <Ionicons
-                            name={opt.icon}
-                            size={20}
-                            color={selected ? Colors.driver : Colors.textSecondary}
-                          />
-                          <Text
-                            style={[
-                              styles.vehicleTypeLabel,
-                              selected && { color: Colors.driver, fontWeight: '700' },
-                            ]}>
-                            {opt.label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                {/* License Number */}
-                <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Số bằng lái xe (GPLX) *</Text>
-                  <View style={styles.inputWrap}>
-                    <Ionicons
-                      name="card-outline"
-                      size={20}
-                      color={Colors.textSecondary}
-                      style={styles.inputIcon}
-                    />
-                    <TextInput
-                      placeholder="VD: B1-000001"
-                      placeholderTextColor={Colors.textSecondary}
-                      value={licenseNumber}
-                      onChangeText={(text) => {
-                        setLicenseNumber(text);
-                        setError(null);
-                      }}
-                      autoCapitalize="characters"
-                      style={styles.input}
-                    />
-                  </View>
-                </View>
-
-                {/* Vehicle Plate */}
-                <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Biển số xe *</Text>
-                  <View style={styles.inputWrap}>
-                    <Ionicons
-                      name="barcode-outline"
-                      size={20}
-                      color={Colors.textSecondary}
-                      style={styles.inputIcon}
-                    />
-                    <TextInput
-                      placeholder="VD: 59X2-123.45"
-                      placeholderTextColor={Colors.textSecondary}
-                      value={vehiclePlate}
-                      onChangeText={(text) => {
-                        setVehiclePlate(text);
-                        setError(null);
-                      }}
-                      autoCapitalize="characters"
-                      style={styles.input}
-                    />
-                  </View>
-                </View>
-
-                {/* Vehicle Name */}
-                <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Tên & màu xe</Text>
-                  <View style={styles.inputWrap}>
-                    <Ionicons
-                      name="information-circle-outline"
-                      size={20}
-                      color={Colors.textSecondary}
-                      style={styles.inputIcon}
-                    />
-                    <TextInput
-                      placeholder="VD: Honda Vision · Đỏ"
-                      placeholderTextColor={Colors.textSecondary}
-                      value={vehicleName}
-                      onChangeText={setVehicleName}
-                      style={styles.input}
-                    />
-                  </View>
-                </View>
-              </>
-            )}
 
             {/* Password */}
             <View style={styles.inputGroup}>
@@ -591,24 +452,6 @@ const styles = StyleSheet.create({
   },
   eyeBtn: {
     padding: 6,
-  },
-  vehicleTypeRow: {
-    gap: Spacing.xs,
-  },
-  vehicleTypeCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    padding: Spacing.md,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-  },
-  vehicleTypeLabel: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: Colors.text,
   },
   footer: {
     flexDirection: 'row',

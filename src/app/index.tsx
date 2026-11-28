@@ -1,5 +1,6 @@
 import { Redirect } from 'expo-router';
 
+import { LoadingScreen } from '@/components/loading-screen';
 import { useAuth } from '@/lib/auth';
 import { useRole } from '@/lib/role';
 
@@ -13,7 +14,7 @@ export default function IndexScreen() {
   const { customer, driver, customerToken, driverToken, ready: authReady } = useAuth();
   const { ready: roleReady } = useRole();
 
-  if (!authReady || !roleReady) return null;
+  if (!authReady || !roleReady) return <LoadingScreen />;
 
   // Has valid customer token and role is customer
   if (role === 'customer' && customer && customerToken) {

@@ -78,7 +78,6 @@ export type RouteLineProps = {
 /** Road route between points (GeoJSON LineString) or straight line fallback. */
 export function RouteLine({ id = 'route', from, to, coordinates, geometry, color = Colors.primary }: RouteLineProps) {
   const coords = (geometry?.coordinates as LngLat[]) ?? coordinates ?? (from && to ? [from, to] : []);
-  const isRealRoute = Boolean(geometry || (coordinates && coordinates.length > 2));
 
   const feature: GeoJSON.Feature<GeoJSON.LineString> = {
     type: 'Feature',
@@ -99,7 +98,6 @@ export function RouteLine({ id = 'route', from, to, coordinates, geometry, color
           'line-color': color,
           'line-width': 5,
           'line-opacity': 0.85,
-          ...(isRealRoute ? {} : { 'line-dasharray': [1, 1.5] }),
         }}
       />
     </GeoJSONSource>

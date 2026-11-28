@@ -225,7 +225,12 @@ export default function CustomerHomeScreen() {
       })
       .then((res) => {
         if (cancelled) return;
-        setOptions(res.options);
+        const bikeOptions = res.options.filter((o) => o.vehicle_type === 'bike');
+        if (bikeOptions.length === 0) {
+          setEstimateError('Dịch vụ GoBike hiện chưa khả dụng.');
+          return;
+        }
+        setOptions(bikeOptions);
         setEstimateError(null);
       })
       .catch((err) => !cancelled && setEstimateError(errorMessage(err, 'Không tính được giá cước.')));

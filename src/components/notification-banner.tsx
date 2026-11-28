@@ -52,17 +52,18 @@ export function NotificationBanner() {
   const [opacity] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
+    const useNativeDriver = Platform.OS !== 'web';
     if (banner) {
       Animated.parallel([
         Animated.spring(translateY, {
           toValue: 0,
-          useNativeDriver: true,
+          useNativeDriver,
           bounciness: 6,
         }),
         Animated.timing(opacity, {
           toValue: 1,
           duration: 200,
-          useNativeDriver: true,
+          useNativeDriver,
         }),
       ]).start();
     } else {
@@ -70,12 +71,12 @@ export function NotificationBanner() {
         Animated.timing(translateY, {
           toValue: -120,
           duration: 250,
-          useNativeDriver: true,
+          useNativeDriver,
         }),
         Animated.timing(opacity, {
           toValue: 0,
           duration: 200,
-          useNativeDriver: true,
+          useNativeDriver,
         }),
       ]).start();
     }

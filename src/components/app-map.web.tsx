@@ -95,6 +95,13 @@ export function AppMap({ initialCenter, cameraRef, onPress, onLongPress, childre
 
     mapRef.current = map;
 
+    // Register a transparent 1x1 placeholder for any POI sprite missing from OpenFreeMap's sprite sheet
+    map.setMissingStyleImageResolver((id: string) => {
+      if (!map.hasImage(id)) {
+        map.addImage(id, { width: 1, height: 1, data: new Uint8Array(4) });
+      }
+    });
+
     map.on('load', () => {
       setActiveMap(map);
       map.resize();
@@ -262,7 +269,6 @@ export function RouteLine({ id: _id, from, to, coordinates, geometry, color = Co
     () => (geometry?.coordinates as LngLat[]) ?? coordinates ?? (from && to ? [from, to] : []),
     [geometry, coordinates, from, to]
   );
-  const isRealRoute = Boolean(geometry || (coordinates && coordinates.length > 2));
 
   const coordsKey = useMemo(() => JSON.stringify(coords), [coords]);
   const geojsonData: GeoJSON.Feature<GeoJSON.LineString> = useMemo(
@@ -295,7 +301,6 @@ export function RouteLine({ id: _id, from, to, coordinates, geometry, color = Co
         'line-color': color,
         'line-width': 5,
         'line-opacity': 0.85,
-        ...(isRealRoute ? {} : { 'line-dasharray': [1, 1.5] }),
       },
     });
 

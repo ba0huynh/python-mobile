@@ -40,7 +40,7 @@ export type DriverProfile = {
   id: string;
   phone: string;
   full_name: string;
-  license_number: string;
+  license_number: string | null;
   vehicle_plate: string;
   vehicle_type: VehicleType;
   vehicle_name?: string;
@@ -258,13 +258,21 @@ export type CustomerRegisterData = {
 export type DriverRegisterData = {
   phone: string;
   full_name: string;
-  license_number: string;
-  vehicle_plate: string;
-  vehicle_type: VehicleType;
+  license_number?: string;
+  vehicle_plate?: string;
+  vehicle_type?: VehicleType;
   vehicle_name?: string;
   password: string;
   password_confirm: string;
   otp: string;
+};
+
+export type DriverProfileUpdateData = {
+  full_name?: string;
+  license_number?: string | null;
+  vehicle_plate?: string;
+  vehicle_type?: VehicleType;
+  vehicle_name?: string;
 };
 
 export const api = {
@@ -282,6 +290,8 @@ export const api = {
         request<DriverAuthResponse>('/api/auth/driver/login/', json(data)),
       register: (data: DriverRegisterData) => request<DriverAuthResponse>('/api/auth/driver/register/', json(data)),
       me: (client: AuthClient) => authed<DriverProfile>(client, '/api/auth/driver/me/'),
+      updateMe: (client: AuthClient, data: DriverProfileUpdateData) =>
+        authed<DriverProfile>(client, '/api/auth/driver/me/', { ...json(data), method: 'PATCH' }),
     },
     refresh: (refresh: string) => request<AuthTokens>('/api/auth/refresh/', json({ refresh })),
     logout: (access: string, refresh: string) =>
