@@ -182,12 +182,19 @@ export default function DriverHomeScreen() {
   const pickup: LngLat | null = target ? [target.pickup.lng, target.pickup.lat] : null;
   const dropoff: LngLat | null = target ? [target.dropoff.lng, target.dropoff.lat] : null;
 
-  const cameraKey = `${step}|${hasFix}|${target?.id ?? ''}`;
+  const cameraKey = `${step}|${hasFix}|${target?.id ?? ''}|${target?.route?.id ?? ''}|${ride?.approach_route?.id ?? ''}`;
   useEffect(() => {
     const cam = cameraRef.current;
     if (!cam) return;
     if ((step === 'offer' || step === 'toPickup') && pickup) {
-      cam.fitBounds(boundsOf(me, pickup), { padding: SHEET_PADDING, duration: 800 });
+      const tripCoords = target?.route?.geometry?.coordinates as LngLat[] | undefined;
+      const approachCoords = ride?.approach_route?.geometry?.coordinates as LngLat[] | undefined;
+      const points: LngLat[] = [
+        me,
+        ...(approachCoords?.length ? approachCoords : []),
+        ...(tripCoords?.length ? tripCoords : dropoff ? [pickup, dropoff] : [pickup]),
+      ];
+      cam.fitBounds(boundsOfCoords(points), { padding: SHEET_PADDING, duration: 800 });
     } else if (step === 'onTrip' && pickup && dropoff) {
       const coords = ride?.route?.geometry?.coordinates as LngLat[] | undefined;
       cam.fitBounds(coords?.length ? boundsOfCoords(coords) : boundsOf(pickup, dropoff), {
@@ -310,12 +317,20 @@ export default function DriverHomeScreen() {
             color={Colors.driver}
           />
         )}
-        {step === 'onTrip' && pickup && dropoff && (
-          <RouteLine id="trip" geometry={ride?.route?.geometry} from={pickup} to={dropoff} color={Colors.driver} />
+        {(step === 'offer' || step === 'toPickup' || step === 'onTrip') && pickup && dropoff && (
+          <RouteLine
+            id="trip"
+            geometry={target?.route?.geometry}
+            from={pickup}
+            to={dropoff}
+            color={step === 'onTrip' ? Colors.driver : Colors.primary}
+          />
         )}
         <MapPin id="me" coord={me} kind="driver" />
         {(step === 'offer' || step === 'toPickup') && pickup && <MapPin id="pickup" coord={pickup} kind="pickup" />}
-        {(step === 'offer' || step === 'onTrip') && dropoff && <MapPin id="dropoff" coord={dropoff} kind="dropoff" />}
+        {(step === 'offer' || step === 'toPickup' || step === 'onTrip') && dropoff && (
+          <MapPin id="dropoff" coord={dropoff} kind="dropoff" />
+        )}
       </AppMap>
 
       <SafeAreaView edges={['top']} style={styles.topBar} pointerEvents="box-none">
@@ -413,6 +428,13 @@ export default function DriverHomeScreen() {
                   ? 'Đã đến điểm đón · Chờ khách lên xe'
                   : `Đến điểm đón: ${ride.pickup.address}`}
             </Text>
+            {step === 'toPickup' && (
+              <Row
+                icon="location"
+                title={ride.dropoff.address}
+                subtitle={`Điểm trả · ${formatMeters(ride.distance_m)} · ~${formatDuration(ride.duration_s)}`}
+              />
+            )}
             <View style={styles.customerRow}>
               <Avatar name={ride.customer?.full_name || 'Khách'} color={Colors.driver} />
               <View style={{ flex: 1 }}>

@@ -35,8 +35,8 @@ import { useCurrentLocation } from '@/lib/use-current-location';
 import { vehicleInfo, type VehicleType } from '@/lib/vehicles';
 
 // Booking flow. The step is derived from server state (the ride) when one exists:
-// choose destination -> confirm (server fare per vehicle) -> searching -> matched -> onTrip -> done
-type Step = 'choose' | 'confirm' | 'searching' | 'matched' | 'onTrip' | 'done';
+// choose destination | full-screen search -> confirm (server fare per vehicle) -> searching -> matched -> onTrip -> done
+type Step = 'choose' | 'search' | 'confirm' | 'searching' | 'matched' | 'onTrip' | 'done';
 
 type Place = { name: string; address: string; coord: LngLat };
 
@@ -71,6 +71,7 @@ export default function CustomerHomeScreen() {
 
   const [ride, setRide] = useState<RideData | null>(null);
   const [destination, setDestination] = useState<Place | null>(null);
+  const [searchingView, setSearchingView] = useState(false);
   const [pickupAddress, setPickupAddress] = useState('');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<GeoPlace[]>([]);
@@ -86,7 +87,7 @@ export default function CustomerHomeScreen() {
   const [ratingStars, setRatingStars] = useState(5);
   const [ratingComment, setRatingComment] = useState('');
 
-  const step: Step = ride ? stepForStatus(ride.status) : destination ? 'confirm' : 'choose';
+  const step: Step = ride ? stepForStatus(ride.status) : destination ? 'confirm' : searchingView ? 'search' : 'choose';
   const pickup: LngLat = ride ? [ride.pickup.lng, ride.pickup.lat] : myCoord;
   const dropoff: LngLat | null = ride ? [ride.dropoff.lng, ride.dropoff.lat] : (destination?.coord ?? null);
   const selected = options?.find((o) => o.vehicle_type === vehicleType) ?? options?.[0] ?? null;
@@ -96,6 +97,7 @@ export default function CustomerHomeScreen() {
   const resetAll = () => {
     setRide(null);
     setDestination(null);
+    setSearchingView(false);
     setOptions(null);
     setEstimateError(null);
     setDriverPos(null);
@@ -279,6 +281,7 @@ export default function CustomerHomeScreen() {
 
   const chooseDestination = (place: Place) => {
     setDestination(place);
+    setSearchingView(false);
     setOptions(null);
     setEstimateError(null);
     setQuery('');
@@ -409,46 +412,23 @@ export default function CustomerHomeScreen() {
         )}
       </SafeAreaView>
 
-      <BottomCard>
-        {step === 'choose' && (
-          <>
-            <Text style={ui.h2}>Bạn muốn đi đâu?</Text>
-            <Row
-              icon="radio-button-on"
-              title="Điểm đón"
-              subtitle={hasFix ? pickupAddress || 'Vị trí hiện tại' : 'Đang xác định vị trí...'}
-            />
-            <View style={styles.search}>
-              <Ionicons name="search" size={18} color={Colors.textSecondary} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Nhập điểm đến"
-                placeholderTextColor={Colors.textSecondary}
-                style={styles.searchInput}
-                returnKeyType="search"
+      {step !== 'search' && (
+        <BottomCard>
+          {step === 'choose' && (
+            <>
+              <Text style={ui.h2}>Bạn muốn đi đâu?</Text>
+              <Row
+                icon="radio-button-on"
+                title="Điểm đón"
+                subtitle={hasFix ? pickupAddress || 'Vị trí hiện tại' : 'Đang xác định vị trí...'}
               />
-              {searchingPlaces && <ActivityIndicator size="small" color={Colors.primary} />}
-            </View>
-            {results.length > 0 && (
-              <ScrollView style={{ maxHeight: 240 }} keyboardShouldPersistTaps="handled">
-                {results.map((p, i) => (
-                  <Row
-                    key={`${p.lat},${p.lng},${i}`}
-                    icon="location-outline"
-                    title={p.name}
-                    subtitle={p.address}
-                    onPress={() => chooseDestination({ name: p.name, address: p.address, coord: [p.lng, p.lat] })}
-                  />
-                ))}
-              </ScrollView>
-            )}
-            {query.trim().length >= 2 && !searchingPlaces && results.length === 0 && (
-              <Text style={ui.muted}>Không tìm thấy địa điểm phù hợp.</Text>
-            )}
-            <Text style={ui.muted}>Hoặc chạm vào bản đồ để chọn điểm đến.</Text>
-          </>
-        )}
+              <Pressable style={styles.search} onPress={() => setSearchingView(true)}>
+                <Ionicons name="search" size={18} color={Colors.textSecondary} />
+                <Text style={styles.searchPlaceholder}>Nhập điểm đến</Text>
+              </Pressable>
+              <Text style={ui.muted}>Hoặc chạm vào bản đồ để chọn điểm đến.</Text>
+            </>
+          )}
 
         {step === 'confirm' && destination && (
           <>
@@ -462,6 +442,10 @@ export default function CustomerHomeScreen() {
                     ? `${formatMeters(selected.distance_m)} · ~${formatDuration(selected.duration_s)}`
                     : destination.address
                 }
+                onPress={() => {
+                  setDestination(null);
+                  setSearchingView(true);
+                }}
               />
             </View>
             {estimateError ? (
@@ -606,7 +590,88 @@ export default function CustomerHomeScreen() {
             </View>
           </>
         )}
-      </BottomCard>
+        </BottomCard>
+      )}
+
+      {step === 'search' && (
+        <SafeAreaView style={styles.fullSearch} edges={['top', 'bottom']}>
+          <View style={styles.fullSearchHeader}>
+            <Pressable
+              style={styles.searchBackBtn}
+              onPress={() => {
+                setSearchingView(false);
+                setQuery('');
+                setResults([]);
+              }}
+              hitSlop={8}>
+              <Ionicons name="arrow-back" size={24} color={Colors.text} />
+            </Pressable>
+            <Text style={ui.h2}>Chọn điểm đến</Text>
+          </View>
+
+          <View style={styles.fullSearchInputs}>
+            <Row
+              icon="radio-button-on"
+              title="Điểm đón"
+              subtitle={hasFix ? pickupAddress || 'Vị trí hiện tại' : 'Đang xác định vị trí...'}
+            />
+            <View style={styles.search}>
+              <Ionicons name="search" size={18} color={Colors.primary} />
+              <TextInput
+                autoFocus
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Nhập điểm đến"
+                placeholderTextColor={Colors.textSecondary}
+                style={styles.searchInput}
+                returnKeyType="search"
+              />
+              {searchingPlaces ? (
+                <ActivityIndicator size="small" color={Colors.primary} />
+              ) : query.length > 0 ? (
+                <Pressable
+                  hitSlop={8}
+                  onPress={() => {
+                    setQuery('');
+                    setResults([]);
+                  }}>
+                  <Ionicons name="close-circle" size={18} color={Colors.textSecondary} />
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+
+          <ScrollView
+            style={styles.fullSearchList}
+            contentContainerStyle={styles.fullSearchListContent}
+            keyboardShouldPersistTaps="handled">
+            <Row
+              icon="map-outline"
+              title="Chọn trên bản đồ"
+              subtitle="Chạm trực tiếp vào bản đồ để đặt ghim điểm đến"
+              onPress={() => setSearchingView(false)}
+            />
+            {query.trim().length >= 2 && searchingPlaces && results.length === 0 && (
+              <View style={styles.loadingRow}>
+                <ActivityIndicator size="small" color={Colors.primary} />
+                <Text style={ui.muted}>Đang tìm kiếm địa điểm...</Text>
+              </View>
+            )}
+            {results.map((p, i) => (
+              <Row
+                key={`${p.lat},${p.lng},${i}`}
+                icon="location-outline"
+                title={p.name}
+                subtitle={p.address}
+                onPress={() => chooseDestination({ name: p.name, address: p.address, coord: [p.lng, p.lat] })}
+              />
+            ))}
+            {query.trim().length >= 2 && !searchingPlaces && results.length === 0 && (
+              <Text style={[ui.muted, { paddingTop: Spacing.md }]}>Không tìm thấy địa điểm phù hợp.</Text>
+            )}
+          </ScrollView>
+        </SafeAreaView>
+      )}
     </View>
   );
 }
@@ -647,6 +712,47 @@ const styles = StyleSheet.create({
     height: 46,
   },
   searchInput: { flex: 1, fontSize: 15, color: Colors.text, outlineWidth: 0 },
+  searchPlaceholder: { flex: 1, fontSize: 15, color: Colors.textSecondary },
+  fullSearch: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#fff',
+    zIndex: 50,
+  },
+  fullSearchHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.sm,
+  },
+  searchBackBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.surface,
+  },
+  fullSearchInputs: {
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.md,
+    gap: Spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  fullSearchList: {
+    flex: 1,
+  },
+  fullSearchListContent: {
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
+    gap: Spacing.xs,
+  },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.md },
   errorText: { color: Colors.danger, fontSize: 14 },
   vehicle: {
