@@ -36,7 +36,8 @@ import { vehicleInfo, type VehicleType } from '@/lib/vehicles';
 
 // Booking flow. The step is derived from server state (the ride) when one exists:
 // choose destination | full-screen search -> confirm (server fare per vehicle) -> searching -> matched -> onTrip -> done
-type Step = 'choose' | 'search' | 'confirm' | 'searching' | 'matched' | 'onTrip' | 'done';
+type Step = 'choose' | 'search' | 'pickOnMap' | 'confirm' | 'searching' | 'matched' | 'onTrip' | 'done';
+type LocationPicker = 'pickup-search' | 'pickup-map' | 'dropoff-search' | 'dropoff-map';
 
 type Place = { name: string; address: string; coord: LngLat };
 
@@ -71,13 +72,15 @@ export default function CustomerHomeScreen() {
 
   const [ride, setRide] = useState<RideData | null>(null);
   const [destination, setDestination] = useState<Place | null>(null);
-  const [searchingView, setSearchingView] = useState(false);
+  const [locationPicker, setLocationPicker] = useState<LocationPicker | null>(null);
+  const [manualPickup, setManualPickup] = useState<Place | null>(null);
   const [pickupAddress, setPickupAddress] = useState('');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<GeoPlace[]>([]);
   const [searchingPlaces, setSearchingPlaces] = useState(false);
-  const [options, setOptions] = useState<EstimateOption[] | null>(null);
-  const [estimateError, setEstimateError] = useState<string | null>(null);
+  const [estimate, setEstimate] = useState<
+    { key: string; options: EstimateOption[] } | { key: string; error: string } | null
+  >(null);
   const [estimateNonce, setEstimateNonce] = useState(0);
   const [vehicleType, setVehicleType] = useState<VehicleType>('bike');
   const [booking, setBooking] = useState(false);
@@ -87,22 +90,44 @@ export default function CustomerHomeScreen() {
   const [ratingStars, setRatingStars] = useState(5);
   const [ratingComment, setRatingComment] = useState('');
 
-  const step: Step = ride ? stepForStatus(ride.status) : destination ? 'confirm' : searchingView ? 'search' : 'choose';
-  const pickup: LngLat = ride ? [ride.pickup.lng, ride.pickup.lat] : myCoord;
+  const draftPickup = manualPickup?.coord ?? (hasFix ? myCoord : null);
+  const pickup: LngLat = ride ? [ride.pickup.lng, ride.pickup.lat] : (draftPickup ?? myCoord);
   const dropoff: LngLat | null = ride ? [ride.dropoff.lng, ride.dropoff.lat] : (destination?.coord ?? null);
+  const isMapPicker = locationPicker === 'pickup-map' || locationPicker === 'dropoff-map';
+  const isPickingPickup = locationPicker === 'pickup-search' || locationPicker === 'pickup-map';
+  const step: Step = ride ? stepForStatus(ride.status)
+    : isMapPicker ? 'pickOnMap'
+    : locationPicker ? 'search'
+    : destination ? 'confirm' : 'choose';
+  const pickupLabel = manualPickup
+    ? placeLabel(manualPickup)
+    : hasFix ? pickupAddress || 'Vị trí hiện tại' : 'Chọn địa chỉ hoặc ghim trên bản đồ';
+  const gpsKey = hasFix ? `${myCoord[0].toFixed(3)},${myCoord[1].toFixed(3)}` : '';
+  const pickupKey = manualPickup ? `manual:${manualPickup.coord.join(',')}` : gpsKey;
+  const estimateKey = `${pickupKey}|${destination?.coord.join(',') ?? ''}|${estimateNonce}`;
+  const currentEstimate = estimate?.key === estimateKey ? estimate : null;
+  const options = currentEstimate && 'options' in currentEstimate ? currentEstimate.options : null;
+  const estimateError = currentEstimate && 'error' in currentEstimate ? currentEstimate.error : null;
   const selected = options?.find((o) => o.vehicle_type === vehicleType) ?? options?.[0] ?? null;
-  const pickupKey = `${myCoord[0].toFixed(3)},${myCoord[1].toFixed(3)}`;
-  const destKey = destination ? `${destination.coord[0]},${destination.coord[1]}` : '';
+
+  const changeQuery = (text: string) => {
+    setQuery(text);
+    setResults([]);
+    setSearchingPlaces(text.trim().length >= 2);
+  };
+
+  const openLocationPicker = (picker: LocationPicker | null) => {
+    setLocationPicker(picker);
+    changeQuery('');
+  };
 
   const resetAll = () => {
     setRide(null);
     setDestination(null);
-    setSearchingView(false);
-    setOptions(null);
-    setEstimateError(null);
+    setManualPickup(null);
+    openLocationPicker(null);
+    setEstimate(null);
     setDriverPos(null);
-    setQuery('');
-    setResults([]);
     setRatingStars(5);
     setRatingComment('');
   };
@@ -114,8 +139,8 @@ export default function CustomerHomeScreen() {
       setRide(null);
       setDriverPos(null);
       if (next.cancelled_by === 'system') {
-        // Keep the destination so the customer can try again right away.
-        setOptions(null);
+        // Keep the draft trip so the customer can try again right away.
+        setEstimate(null);
         showAlert('Không tìm thấy tài xế', next.cancel_reason || 'Hiện chưa có tài xế phù hợp. Vui lòng thử lại sau.');
       } else {
         resetAll();
@@ -175,9 +200,9 @@ export default function CustomerHomeScreen() {
     return () => sub.remove();
   }, []);
 
-  // Pickup address from the live position.
+  // Look up the live address only while GPS is the source of the pickup.
   useEffect(() => {
-    if (!hasFix || ride) return;
+    if (!hasFix || manualPickup || ride) return;
     let cancelled = false;
     api.geo
       .reverse(customerClient, myCoord[1], myCoord[0])
@@ -187,60 +212,53 @@ export default function CustomerHomeScreen() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pickupKey, hasFix, Boolean(ride)]);
+  }, [gpsKey, Boolean(manualPickup), Boolean(ride)]);
 
-  // Destination search (debounced).
+  // Both location pickers share the debounced place search.
   useEffect(() => {
     const q = query.trim();
+    if (step !== 'search' || q.length < 2) return;
     let cancelled = false;
-    const t = setTimeout(
-      () => {
-        if (q.length < 2) {
-          setResults([]);
-          setSearchingPlaces(false);
-          return;
-        }
-        setSearchingPlaces(true);
-        api.geo
-          .search(customerClient, q, { lat: myCoord[1], lng: myCoord[0] })
-          .then((r) => !cancelled && setResults(r.results))
-          .catch(() => !cancelled && setResults([]))
-          .finally(() => !cancelled && setSearchingPlaces(false));
-      },
-      q.length < 2 ? 0 : 350
-    );
+    const t = setTimeout(() => {
+      api.geo
+        .search(customerClient, q, { lat: pickup[1], lng: pickup[0] })
+        .then((r) => !cancelled && setResults(r.results))
+        .catch(() => !cancelled && setResults([]))
+        .finally(() => !cancelled && setSearchingPlaces(false));
+    }, 350);
     return () => {
       cancelled = true;
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query]);
+  }, [query, step, locationPicker]);
 
   // Server fare estimate whenever the trip endpoints change.
   useEffect(() => {
-    if (ride || !destination || !hasFix) return;
+    if (ride || !destination || !draftPickup) return;
     let cancelled = false;
     api.rides
       .estimate(customerClient, {
-        pickup: { lat: myCoord[1], lng: myCoord[0] },
+        pickup: { lat: draftPickup[1], lng: draftPickup[0] },
         dropoff: { lat: destination.coord[1], lng: destination.coord[0] },
       })
       .then((res) => {
         if (cancelled) return;
         const bikeOptions = res.options.filter((o) => o.vehicle_type === 'bike');
         if (bikeOptions.length === 0) {
-          setEstimateError('Dịch vụ GoBike hiện chưa khả dụng.');
+          setEstimate({ key: estimateKey, error: 'Dịch vụ GoBike hiện chưa khả dụng.' });
           return;
         }
-        setOptions(bikeOptions);
-        setEstimateError(null);
+        setEstimate({ key: estimateKey, options: bikeOptions });
       })
-      .catch((err) => !cancelled && setEstimateError(errorMessage(err, 'Không tính được giá cước.')));
+      .catch((err) => {
+        if (!cancelled) setEstimate({ key: estimateKey, error: errorMessage(err, 'Không tính được giá cước.') });
+      });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [destKey, pickupKey, hasFix, ride?.id, estimateNonce]);
+  }, [estimateKey, ride?.id]);
 
   // Searching countdown.
   useEffect(() => {
@@ -250,12 +268,17 @@ export default function CustomerHomeScreen() {
   }, [step]);
 
   // Camera: move only when the stage changes, not on every GPS tick.
-  const cameraKey = `${step}|${hasFix}|${selected?.route?.id ?? ''}|${driverPos ? 'd' : ''}|${ride?.id ?? ''}`;
+  const cameraKey = `${step}|${manualPickup?.coord.join(',') ?? Boolean(draftPickup)}|${selected?.route?.id ?? ''}|${driverPos ? 'd' : ''}|${ride?.id ?? ''}`;
   useEffect(() => {
     const cam = cameraRef.current;
     if (!cam) return;
     if (step === 'choose') {
-      cam.flyTo({ center: myCoord, zoom: 15, duration: 800 });
+      cam.flyTo({ center: pickup, zoom: 15, duration: 800 });
+    } else if (step === 'pickOnMap') {
+      const point = isPickingPickup ? draftPickup : dropoff ?? draftPickup;
+      if (point) cam.flyTo({ center: point, zoom: 15, duration: 800 });
+    } else if (step === 'confirm' && dropoff && !draftPickup) {
+      cam.flyTo({ center: dropoff, zoom: 15, duration: 800 });
     } else if (step === 'confirm' && dropoff) {
       const coords = selected?.route?.geometry?.coordinates as LngLat[] | undefined;
       cam.fitBounds(coords?.length ? boundsOfCoords(coords) : boundsOf(pickup, dropoff), {
@@ -279,42 +302,39 @@ export default function CustomerHomeScreen() {
 
   // --- Actions -----------------------------------------------------------------------
 
+  const choosePickup = (place: Place | null) => {
+    setManualPickup(place);
+    openLocationPicker(null);
+  };
+
   const chooseDestination = (place: Place) => {
     setDestination(place);
-    setSearchingView(false);
-    setOptions(null);
-    setEstimateError(null);
-    setQuery('');
-    setResults([]);
+    openLocationPicker(null);
   };
 
   const handleMapPress = (c: LngLat) => {
-    if (step !== 'choose' && step !== 'confirm') return;
-    const fallback = `${c[1].toFixed(5)}, ${c[0].toFixed(5)}`;
-    chooseDestination({ name: 'Điểm đã chọn trên bản đồ', address: fallback, coord: c });
+    if (booking || (step !== 'choose' && step !== 'confirm' && step !== 'pickOnMap')) return;
+    const choosingPickup = step === 'pickOnMap' ? isPickingPickup : !draftPickup;
+    const place = { name: 'Điểm đã chọn trên bản đồ', address: `${c[1].toFixed(5)}, ${c[0].toFixed(5)}`, coord: c };
+    if (choosingPickup) choosePickup(place);
+    else chooseDestination(place);
+
+    const setPlace = choosingPickup ? setManualPickup : setDestination;
     api.geo
       .reverse(customerClient, c[1], c[0])
-      .then((p) =>
-        setDestination((curr) =>
-          curr && curr.coord[0] === c[0] && curr.coord[1] === c[1]
-            ? { name: p.name || 'Điểm đã chọn', address: p.address || fallback, coord: c }
-            : curr
-        )
-      )
+      .then((p) => setPlace((current) => current === place
+        ? { ...place, name: p.name || place.name, address: p.address || p.name || place.address }
+        : current))
       .catch(() => {});
   };
 
   const handleBook = async () => {
-    if (!destination || !selected) return;
-    if (!hasFix) {
-      showAlert('Chưa xác định được vị trí', 'Vui lòng bật định vị để GoXe biết điểm đón của bạn.');
-      return;
-    }
+    if (booking || !destination || !selected || !draftPickup) return;
     setBooking(true);
     try {
       const created = await api.rides.create(customerClient, {
         vehicle_type: selected.vehicle_type,
-        pickup: { lat: myCoord[1], lng: myCoord[0], address: (pickupAddress || 'Vị trí của tôi').slice(0, 255) },
+        pickup: { lat: draftPickup[1], lng: draftPickup[0], address: pickupLabel.slice(0, 255) },
         dropoff: { lat: destination.coord[1], lng: destination.coord[0], address: placeLabel(destination) },
       });
       applyRide(created);
@@ -378,7 +398,7 @@ export default function CustomerHomeScreen() {
   return (
     <View style={ui.screen}>
       <AppMap initialCenter={myCoord} cameraRef={cameraRef} onPress={handleMapPress} onLongPress={handleMapPress}>
-        {step === 'confirm' && dropoff && (
+        {step === 'confirm' && draftPickup && dropoff && (
           <RouteLine id="trip" geometry={selected?.route?.geometry} from={pickup} to={dropoff} />
         )}
         {(step === 'searching' || step === 'onTrip') && dropoff && (
@@ -393,21 +413,28 @@ export default function CustomerHomeScreen() {
             color={Colors.driver}
           />
         )}
-        {step !== 'onTrip' && <MapPin id="pickup" coord={pickup} kind="pickup" />}
+        {step !== 'onTrip' && (ride || draftPickup) && <MapPin id="pickup" coord={pickup} kind="pickup" />}
         {dropoff && <MapPin id="dropoff" coord={dropoff} kind="dropoff" />}
         {(step === 'matched' || step === 'onTrip') && driverPos && <MapPin id="driver" coord={driverPos} kind="driver" />}
       </AppMap>
 
       <SafeAreaView edges={['top']} style={styles.topBar} pointerEvents="box-none">
-        {step === 'confirm' && (
-          <Pressable style={styles.roundBtn} onPress={resetAll}>
+        {(step === 'confirm' || step === 'pickOnMap') && (
+          <Pressable
+            style={styles.roundBtn}
+            accessibilityLabel="Quay lại"
+            disabled={booking}
+            onPress={() => {
+              if (step === 'pickOnMap') openLocationPicker(isPickingPickup ? 'pickup-search' : 'dropoff-search');
+              else setDestination(null);
+            }}>
             <Ionicons name="arrow-back" size={22} color={Colors.text} />
           </Pressable>
         )}
-        {granted === false && (
+        {step === 'choose' && granted === false && !draftPickup && (
           <View style={styles.warnPill}>
             <Ionicons name="location-outline" size={16} color="#fff" />
-            <Text style={styles.warnText}>Hãy cho phép GoXe truy cập vị trí để đặt xe</Text>
+            <Text style={styles.warnText}>GoXe chưa được cấp quyền định vị</Text>
           </View>
         )}
       </SafeAreaView>
@@ -420,20 +447,37 @@ export default function CustomerHomeScreen() {
               <Row
                 icon="radio-button-on"
                 title="Điểm đón"
-                subtitle={hasFix ? pickupAddress || 'Vị trí hiện tại' : 'Đang xác định vị trí...'}
+                subtitle={pickupLabel}
+                onPress={() => openLocationPicker('pickup-search')}
               />
-              <Pressable style={styles.search} onPress={() => setSearchingView(true)}>
+              <Pressable style={styles.search} onPress={() => openLocationPicker('dropoff-search')}>
                 <Ionicons name="search" size={18} color={Colors.textSecondary} />
                 <Text style={styles.searchPlaceholder}>Nhập điểm đến</Text>
               </Pressable>
-              <Text style={ui.muted}>Hoặc chạm vào bản đồ để chọn điểm đến.</Text>
+              <Text style={ui.muted}>
+                {draftPickup ? 'Chạm vào bản đồ để chọn điểm đến.' : 'Chạm vào bản đồ để đặt ghim điểm đón.'}
+              </Text>
+            </>
+          )}
+
+          {step === 'pickOnMap' && (
+            <>
+              <Text style={ui.h2}>
+                {isPickingPickup ? 'Chọn điểm đón trên bản đồ' : 'Chọn điểm đến trên bản đồ'}
+              </Text>
+              <Text style={ui.muted}>Chạm vào bản đồ để đặt ghim.</Text>
             </>
           )}
 
         {step === 'confirm' && destination && (
           <>
             <View>
-              <Row icon="radio-button-on" title="Điểm đón" subtitle={pickupAddress || 'Vị trí hiện tại'} />
+              <Row
+                icon="radio-button-on"
+                title="Điểm đón"
+                subtitle={pickupLabel}
+                onPress={draftPickup && !booking ? () => openLocationPicker('pickup-search') : undefined}
+              />
               <Row
                 icon="location"
                 title={destination.name}
@@ -442,28 +486,20 @@ export default function CustomerHomeScreen() {
                     ? `${formatMeters(selected.distance_m)} · ~${formatDuration(selected.duration_s)}`
                     : destination.address
                 }
-                onPress={() => {
-                  setDestination(null);
-                  setSearchingView(true);
-                }}
+                onPress={booking ? undefined : () => openLocationPicker('dropoff-search')}
               />
             </View>
-            {estimateError ? (
+            {!draftPickup ? (
+              <Button title="Chọn điểm đón" onPress={() => openLocationPicker('pickup-search')} />
+            ) : estimateError ? (
               <>
                 <Text style={styles.errorText}>{estimateError}</Text>
                 <Button
                   title="Thử lại"
                   variant="secondary"
-                  onPress={() => {
-                    setEstimateError(null);
-                    setEstimateNonce((n) => n + 1);
-                  }}
+                  onPress={() => setEstimateNonce((n) => n + 1)}
                 />
               </>
-            ) : !hasFix ? (
-              <Text style={styles.errorText}>
-                Chưa xác định được vị trí của bạn. Hãy bật định vị để xem giá cước và đặt xe.
-              </Text>
             ) : !options ? (
               <View style={styles.loadingRow}>
                 <ActivityIndicator color={Colors.primary} />
@@ -499,7 +535,6 @@ export default function CustomerHomeScreen() {
                   <Button
                     title={`Đặt ${selected.name || vehicle.name} · ${formatVnd(selected.fare)}`}
                     loading={booking}
-                    disabled={!hasFix}
                     onPress={handleBook}
                   />
                 )}
@@ -598,30 +633,23 @@ export default function CustomerHomeScreen() {
           <View style={styles.fullSearchHeader}>
             <Pressable
               style={styles.searchBackBtn}
-              onPress={() => {
-                setSearchingView(false);
-                setQuery('');
-                setResults([]);
-              }}
+              onPress={() => openLocationPicker(null)}
+              accessibilityLabel="Quay lại"
               hitSlop={8}>
               <Ionicons name="arrow-back" size={24} color={Colors.text} />
             </Pressable>
-            <Text style={ui.h2}>Chọn điểm đến</Text>
+            <Text style={ui.h2}>{isPickingPickup ? 'Chọn điểm đón' : 'Chọn điểm đến'}</Text>
           </View>
 
           <View style={styles.fullSearchInputs}>
-            <Row
-              icon="radio-button-on"
-              title="Điểm đón"
-              subtitle={hasFix ? pickupAddress || 'Vị trí hiện tại' : 'Đang xác định vị trí...'}
-            />
+            {!isPickingPickup && <Row icon="radio-button-on" title="Điểm đón" subtitle={pickupLabel} />}
             <View style={styles.search}>
               <Ionicons name="search" size={18} color={Colors.primary} />
               <TextInput
                 autoFocus
                 value={query}
-                onChangeText={setQuery}
-                placeholder="Nhập điểm đến"
+                onChangeText={changeQuery}
+                placeholder={isPickingPickup ? 'Tìm địa chỉ đón' : 'Nhập điểm đến'}
                 placeholderTextColor={Colors.textSecondary}
                 style={styles.searchInput}
                 returnKeyType="search"
@@ -629,12 +657,7 @@ export default function CustomerHomeScreen() {
               {searchingPlaces ? (
                 <ActivityIndicator size="small" color={Colors.primary} />
               ) : query.length > 0 ? (
-                <Pressable
-                  hitSlop={8}
-                  onPress={() => {
-                    setQuery('');
-                    setResults([]);
-                  }}>
+                <Pressable hitSlop={8} onPress={() => changeQuery('')}>
                   <Ionicons name="close-circle" size={18} color={Colors.textSecondary} />
                 </Pressable>
               ) : null}
@@ -648,9 +671,12 @@ export default function CustomerHomeScreen() {
             <Row
               icon="map-outline"
               title="Chọn trên bản đồ"
-              subtitle="Chạm trực tiếp vào bản đồ để đặt ghim điểm đến"
-              onPress={() => setSearchingView(false)}
+              subtitle={isPickingPickup ? 'Đặt ghim điểm đón' : 'Đặt ghim điểm đến'}
+              onPress={() => openLocationPicker(isPickingPickup ? 'pickup-map' : 'dropoff-map')}
             />
+            {isPickingPickup && hasFix && manualPickup && (
+              <Row icon="locate-outline" title="Dùng vị trí hiện tại" onPress={() => choosePickup(null)} />
+            )}
             {query.trim().length >= 2 && searchingPlaces && results.length === 0 && (
               <View style={styles.loadingRow}>
                 <ActivityIndicator size="small" color={Colors.primary} />
@@ -663,7 +689,11 @@ export default function CustomerHomeScreen() {
                 icon="location-outline"
                 title={p.name}
                 subtitle={p.address}
-                onPress={() => chooseDestination({ name: p.name, address: p.address, coord: [p.lng, p.lat] })}
+                onPress={() => {
+                  const place = { name: p.name, address: p.address, coord: [p.lng, p.lat] } satisfies Place;
+                  if (isPickingPickup) choosePickup(place);
+                  else chooseDestination(place);
+                }}
               />
             ))}
             {query.trim().length >= 2 && !searchingPlaces && results.length === 0 && (

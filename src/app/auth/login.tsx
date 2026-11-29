@@ -178,7 +178,7 @@ export default function LoginScreen() {
                   style={styles.inputIcon}
                 />
                 <TextInput
-                  placeholder="0912345678 hoặc +84912345678"
+                  placeholder="0912345678"
                   placeholderTextColor={Colors.textSecondary}
                   value={phone}
                   onChangeText={(text) => {

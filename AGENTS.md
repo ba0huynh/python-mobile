@@ -32,6 +32,10 @@ Run lint and typecheck before declaring any task done.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 
+## Customer pickup
+
+- Customers can choose a pickup by searching for an address or dropping a pin on the map, including when GPS is unavailable. A manual pickup takes precedence over GPS for fare estimates and booking. The default map center is never used as a pickup unless the customer selects it.
+
 ## Building
 
 This project builds **locally**, without requiring an EAS account. Full guide is in [`ANDROID_BUILD.md`](ANDROID_BUILD.md) and root [`../AGENTS.md`](../AGENTS.md) (section 5).
