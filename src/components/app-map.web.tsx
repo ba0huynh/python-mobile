@@ -173,7 +173,7 @@ export function AppMap({ initialCenter, cameraRef, onPress, onLongPress, childre
   );
 }
 
-type PinKind = 'pickup' | 'dropoff' | 'driver';
+type PinKind = 'pickup' | 'dropoff' | 'driver' | 'driver-car';
 
 const PIN_ICONS: Record<PinKind, { color: string; svg: string }> = {
   pickup: {
@@ -187,6 +187,10 @@ const PIN_ICONS: Record<PinKind, { color: string; svg: string }> = {
   driver: {
     color: Colors.driver,
     svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="white"><path d="M15.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM5 12c-2.8 0-5 2.2-5 5s2.2 5 5 5 5-2.2 5-5-2.2-5-5-5zm0 8.5c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5zm7-10l-1.9-3.2c-.4-.6-1-1-1.7-1H5v2h3.1l1.4 2.3-3.8 6.5 1.7 1 3.5-6h3.6l1.8 3h-2.3v2h4.5l-2.6-4.5 1.8-3.1c.6.9 1.6 1.6 2.8 1.6v-2c-1.2 0-2.1-.8-2.5-1.6zM19 12c-2.8 0-5 2.2-5 5s2.2 5 5 5 5-2.2 5-5-2.2-5-5-5zm0 8.5c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5z"/></svg>',
+  },
+  'driver-car': {
+    color: Colors.driver,
+    svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11h14a1 1 0 0 1 1 1v5H4v-5a1 1 0 0 1 1-1ZM5 11l2-5h10l2 5M6 17v2m12-2v2M7 14h1m8 0h1"/></svg>',
   },
 };
 

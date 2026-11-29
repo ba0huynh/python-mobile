@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppMap, MapPin, RouteLine, type CameraRef } from '@/components/app-map';
+import { MapRecenterButton } from '@/components/map-recenter-button';
 import { Avatar, BottomCard, Button, Row, ui } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { confirmAsync, showAlert } from '@/lib/alert';
@@ -44,6 +46,12 @@ type Place = { name: string; address: string; coord: LngLat };
 const SHEET_PADDING = { top: 120, bottom: 440, left: 50, right: 50 };
 // Rough city speed used only for the "driver arrives in ~X min" hint.
 const ETA_SPEED_KMH = 22;
+
+const VEHICLE_OPTION_ICONS = {
+  bike: 'motorbike',
+  car4: 'car',
+  car7: 'car-estate',
+} as const satisfies Record<VehicleType, keyof typeof MaterialCommunityIcons.glyphMap>;
 
 function stepForStatus(status: RideStatus): Step {
   switch (status) {
@@ -244,12 +252,11 @@ export default function CustomerHomeScreen() {
       })
       .then((res) => {
         if (cancelled) return;
-        const bikeOptions = res.options.filter((o) => o.vehicle_type === 'bike');
-        if (bikeOptions.length === 0) {
-          setEstimate({ key: estimateKey, error: 'Dịch vụ GoBike hiện chưa khả dụng.' });
+        if (res.options.length === 0) {
+          setEstimate({ key: estimateKey, error: 'Hiện chưa có dịch vụ đặt xe khả dụng.' });
           return;
         }
-        setEstimate({ key: estimateKey, options: bikeOptions });
+        setEstimate({ key: estimateKey, options: res.options });
       })
       .catch((err) => {
         if (!cancelled) setEstimate({ key: estimateKey, error: errorMessage(err, 'Không tính được giá cước.') });
@@ -415,7 +422,9 @@ export default function CustomerHomeScreen() {
         )}
         {step !== 'onTrip' && (ride || draftPickup) && <MapPin id="pickup" coord={pickup} kind="pickup" />}
         {dropoff && <MapPin id="dropoff" coord={dropoff} kind="dropoff" />}
-        {(step === 'matched' || step === 'onTrip') && driverPos && <MapPin id="driver" coord={driverPos} kind="driver" />}
+        {(step === 'matched' || step === 'onTrip') && ride && driverPos && (
+          <MapPin id="driver" coord={driverPos} kind={ride.vehicle_type === 'bike' ? 'driver' : 'driver-car'} />
+        )}
       </AppMap>
 
       <SafeAreaView edges={['top']} style={styles.topBar} pointerEvents="box-none">
@@ -438,6 +447,8 @@ export default function CustomerHomeScreen() {
           </View>
         )}
       </SafeAreaView>
+
+      {hasFix && step !== 'search' && <MapRecenterButton cameraRef={cameraRef} coord={myCoord} />}
 
       {step !== 'search' && (
         <BottomCard>
@@ -515,7 +526,11 @@ export default function CustomerHomeScreen() {
                       key={o.vehicle_type}
                       onPress={() => setVehicleType(o.vehicle_type)}
                       style={[styles.vehicle, active && styles.vehicleActive]}>
-                      <Ionicons name={info.icon} size={26} color={active ? Colors.primary : Colors.textSecondary} />
+                      <MaterialCommunityIcons
+                        name={VEHICLE_OPTION_ICONS[o.vehicle_type]}
+                        size={26}
+                        color={active ? Colors.primary : Colors.textSecondary}
+                      />
                       <View style={{ flex: 1 }}>
                         <Text style={styles.vehicleName}>{o.name || info.name}</Text>
                         <Text style={ui.muted}>

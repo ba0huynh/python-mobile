@@ -5,6 +5,7 @@ import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppMap, MapPin, RouteLine, type CameraRef } from '@/components/app-map';
+import { MapRecenterButton } from '@/components/map-recenter-button';
 import { Avatar, BottomCard, Button, Row, ui } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { confirmAsync, showAlert } from '@/lib/alert';
@@ -341,6 +342,8 @@ export default function DriverHomeScreen() {
         {!connected && online && <Text style={styles.offlineHint}>Đang kết nối lại máy chủ...</Text>}
         {granted === false && <Text style={styles.offlineHint}>Hãy cho phép GoXe truy cập vị trí</Text>}
       </SafeAreaView>
+
+      {hasFix && <MapRecenterButton cameraRef={cameraRef} coord={me} />}
 
       <BottomCard>
         {step === 'unapproved' && (

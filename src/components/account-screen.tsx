@@ -163,7 +163,7 @@ export function AccountScreen() {
                 title="Thông tin tài khoản"
                 subtitle={isDriver ? driver?.phone : customer?.email || customer?.phone}
               />
-              {isDriver && driver ? (
+              {isDriver && driver && (
                 editingProfile ? (
                   <View style={styles.editForm}>
                     <View style={styles.fieldGroup}>
@@ -294,12 +294,6 @@ export function AccountScreen() {
                     />
                   </>
                 )
-              ) : (
-                <Row
-                  icon="card-outline"
-                  title="Phương thức thanh toán"
-                  subtitle="Tiền mặt"
-                />
               )}
             </View>
           </>

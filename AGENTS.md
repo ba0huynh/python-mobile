@@ -36,6 +36,12 @@ Run lint and typecheck before declaring any task done.
 
 - Customers can choose a pickup by searching for an address or dropping a pin on the map, including when GPS is unavailable. A manual pickup takes precedence over GPS for fare estimates and booking. The default map center is never used as a pickup unless the customer selects it.
 
+- The booking screen lists the vehicle options returned by the fare estimate API. On the customer tracking map, the booked vehicle type determines the driver marker icon.
+
+## Map controls
+
+- The customer and driver maps show a recenter button when GPS has a fix. It moves the camera to the device position without changing any trip endpoints.
+
 ## Building
 
 This project builds **locally**, without requiring an EAS account. Full guide is in [`ANDROID_BUILD.md`](ANDROID_BUILD.md) and root [`../AGENTS.md`](../AGENTS.md) (section 5).

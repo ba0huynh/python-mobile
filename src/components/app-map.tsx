@@ -41,12 +41,13 @@ export function AppMap({ initialCenter, cameraRef, onPress, onLongPress, childre
   );
 }
 
-type PinKind = 'pickup' | 'dropoff' | 'driver';
+type PinKind = 'pickup' | 'dropoff' | 'driver' | 'driver-car';
 
 const PIN: Record<PinKind, { color: string; icon: keyof typeof Ionicons.glyphMap }> = {
   pickup: { color: Colors.primary, icon: 'person' },
   dropoff: { color: Colors.danger, icon: 'flag' },
   driver: { color: Colors.driver, icon: 'bicycle' },
+  'driver-car': { color: Colors.driver, icon: 'car' },
 };
 
 export function MapPin({ id, coord, kind }: { id: string; coord: LngLat; kind: PinKind }) {

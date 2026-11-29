@@ -79,13 +79,7 @@ export default function LoginScreen() {
       <KeyboardScreen contentContainerStyle={styles.scroll}>
           {/* Top Bar */}
           <View style={styles.topBar}>
-            <Pressable
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-              style={styles.backBtn}>
-              <Ionicons name="arrow-back" size={24} color={Colors.text} />
-            </Pressable>
             <Text style={styles.topTitle}>GoXe</Text>
-            <View style={{ width: 40 }} />
           </View>
 
           {/* Role selector pill */}
@@ -277,17 +271,9 @@ const styles = StyleSheet.create({
     gap: Spacing.lg,
   },
   topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    minHeight: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.surface,
   },
   topTitle: {
     fontSize: 20,
